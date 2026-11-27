@@ -167,8 +167,6 @@ def user_to_vcard(
     return card
 
 
-
-
 async def do_main():
     phones: set[int] = set()
     done: set[int] = set()
