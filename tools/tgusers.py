@@ -13,7 +13,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-
 def read_json(path: str) -> dict[str, int]:
     data = safe_read_dict(path)
     tmp = 0

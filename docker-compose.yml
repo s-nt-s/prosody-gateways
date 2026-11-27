@@ -30,7 +30,7 @@ services:
       - xmpp-net
 
   telegram:
-    image: codeberg.org/slidge/slidgram:v0.5.0
+    image: codeberg.org/slidge/slidgram:v0.5.1
     container_name: telegram
     restart: unless-stopped
     depends_on:

@@ -20,6 +20,7 @@ import re
 from os import chdir
 from os.path import dirname, abspath, isfile
 import requests
+from slixmpp.exceptions import IqError
 
 chdir(dirname(abspath(__file__)))
 
@@ -29,6 +30,7 @@ logging.basicConfig(level=logging.INFO)
 GG = '@' + os.environ['GOOGLE_COMPONENT_JID']
 TAIL_XMPP_DOMAIN = '.' + os.environ['XMPP_DOMAIN']
 URL_ROSTER_FIX = os.environ['ROSTER_FIX']
+re_sp = re.compile(r"\s+")
 
 
 def get_json(url: str):
@@ -177,8 +179,31 @@ class RosterExporter(ClientXMPP):
         return {k: to_tp(*v) for k, v in user_groups.items()}
 
 
+def rm_emojis(text: str):
+    arr: list[str] = []
+
+    for c in text:
+        cp = ord(c)
+
+        if (
+            0x1F000 <= cp <= 0x1FAFF or # emojis
+            0x2600 <= cp <= 0x27BF or   # símbolos/ dingbats
+            0xFE00 <= cp <= 0xFE0F or   # variation selectors
+            0x1F3FB <= cp <= 0x1F3FF or # tonos de piel
+            cp == 0x200D                # ZWJ
+        ):
+            continue
+
+        arr.append(c)
+
+    return ''.join(arr)
+
+
 def clean_name(name: str) -> str:
-    if name in (None, ""):
+    if name is None:
+        return None
+    name = re_sp.sub(" ", rm_emojis(name)).strip()
+    if len(name) == 0:
         return None
     if re.match(r"^\s*\+[\d\s]+$", name) or re.match(r"^\+\d[∙\d]+$", name):
         return None
