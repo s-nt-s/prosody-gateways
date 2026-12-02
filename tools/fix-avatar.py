@@ -9,14 +9,7 @@ from PIL import Image
 PROSODY = Path(__file__).parent.parent / "prosody/data/avatar"
 DOMAIN = environ['XMPP_DOMAIN']
 
-IMAGE_EXTENSIONS = {
-    "JPEG": ".jpg",
-    "PNG": ".png",
-    "GIF": ".gif",
-    "WEBP": ".webp",
-    "BMP": ".bmp",
-    "TIFF": ".tiff",
-}
+SUPPORTED_IMAGE_FORMATS = {"JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF"}
 
 
 def dwn(url: str, destination: Path) -> Path:
@@ -25,15 +18,16 @@ def dwn(url: str, destination: Path) -> Path:
     response.raise_for_status()
 
     with Image.open(BytesIO(response.content)) as image:
-        image_format = image.format
-        extension = IMAGE_EXTENSIONS.get(image_format)
-        if extension is None:
-            raise ValueError(f"Unsupported image format: {image_format}")
+        if image.format not in SUPPORTED_IMAGE_FORMATS:
+            raise ValueError(f"Unsupported image format: {image.format}")
+        image.load()
+        png = BytesIO()
+        image.convert("RGBA").save(png, format="PNG")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    output = destination.with_name(destination.name + extension)
+    output = destination.with_name(destination.name + ".png")
     temporary = output.with_name(output.name + ".tmp")
-    temporary.write_bytes(response.content)
+    temporary.write_bytes(png.getvalue())
     temporary.replace(output)
     return output
 

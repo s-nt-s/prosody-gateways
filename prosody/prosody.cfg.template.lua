@@ -70,8 +70,14 @@ VirtualHost "{{XMPP_DOMAIN}}"
   };
   modules_enabled = {
     "privilege", "pep", "bookmarks", "carbons", "offline", "mam",
-    "roster_aliases", "bookmark_defaults"
+    "roster_aliases", "bookmark_defaults", "avatar"
     -- , "participant_aliases", "direct_aliases",
+  }
+  avatar_gateway_hosts = {
+    "{{TELEGRAM_COMPONENT_JID}}",
+    "{{WHATSAPP_COMPONENT_JID}}",
+    "{{STEAM_COMPONENT_JID}}",
+    "{{GOOGLE_COMPONENT_JID}}",
   }
   archive_expires_after = 0 -- guardar historial indefinidamente
   default_archive_policy = "true"
