@@ -148,6 +148,15 @@ class RosterExporter(ClientXMPP):
             asyncio.get_running_loop().stop()
 
     async def get_participants(self, room_jid: str):
+        try:
+            return await self.__get_participants(room_jid)
+        except IqError as e:
+            if "No group found for" in str(e):
+                logger.critical(f"NOT FOUND {room_jid}")
+                return tuple()
+            raise
+
+    async def __get_participants(self, room_jid: str):
         plg: XEP_0045 = self.plugin['xep_0045']
         affiliations = ('owner', 'admin', 'member')
         occupants: set[str] = set()

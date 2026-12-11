@@ -2,17 +2,17 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from typing import TypeVar
+from datetime import date
 
-from telethon.tl.types import Channel, Chat, User, UserFull
+from telethon.tl.types import Channel, Chat, User, UserFull, TypeTextWithEntities
 from telethon import TelegramClient, functions
 from telethon.tl.types import InputPhoneContact
 from telethon.tl.types.contacts import ImportedContacts
 from telethon.tl.custom.dialog import Dialog
-from telethon.tl.patched import Message
 from telethon.tl.types.contacts import ResolvedPeer
 from telethon.errors.rpcerrorlist import PhoneNotOccupiedError, FloodWaitError, ChatAdminRequiredError
 
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 from io import BytesIO
 import logging
 from PIL import Image, UnidentifiedImageError
@@ -30,6 +30,17 @@ TELEGRAM_SESSION = "telegram_lookup"
 EntityT = TypeVar("EntityT")
 
 
+def _trim(s: str | TypeTextWithEntities):
+    if isinstance(s, TypeTextWithEntities):
+        s = s.text
+    if s is None:
+        return s
+    s = s.strip()
+    if len(s) == 0:
+        return None
+    return s
+
+
 def safe_read_dict(path: str):
     if not isfile(path):
         return {}
@@ -43,6 +54,81 @@ class Img(NamedTuple):
     image_type: str
     content: bytes
 
+
+class FullUser(NamedTuple):
+    user: User
+    fullUser: UserFull
+    avatar: Optional[Img] = None
+
+    @property
+    def phone(self):
+        if not self.user.phone:
+            return None
+        if not self.user.phone.startswith("+"):
+            return "+" + self.user.phone
+        return self.user.phone
+
+    @property
+    def name(self):
+        first_name = _trim(self.user.first_name)
+        last_name = _trim(self.user.last_name)
+        full_name = " ".join(part for part in (first_name, last_name) if part)
+        if full_name:
+            return full_name
+        return self.nickname
+
+    @property
+    def nickname(self):
+        if self.user.username:
+            username = self.user.username.strip().lstrip("@")
+            return _trim(username)
+
+    @property
+    def alias(self):
+        usernames: list[str] = []
+        if self.nickname:
+            usernames.append(self.nickname)
+        for alias in self.user.usernames or []:
+            if alias.active:
+                alias_name = _trim(alias.username.strip().lstrip("@"))
+                if alias_name and alias_name not in usernames:
+                    usernames.append(alias_name)
+        return tuple(usernames)
+
+    @property
+    def birthday(self):
+        if self.fullUser and self.fullUser.birthday and self.fullUser.birthday.year:
+            dt = date(self.fullUser.birthday.year, self.fullUser.birthday.month, self.fullUser.birthday.day)
+            return f"{dt:%Y-%m-%d}"
+
+    @property
+    def address(self):
+        if self.fullUser.business_location:
+            return _trim(self.fullUser.business_location.address)
+
+    @property
+    def latlon(self):
+        if self.fullUser.business_location:
+            lat = self.fullUser.business_location.geo_point.lat
+            lon = self.fullUser.business_location.geo_point.lon
+            if isinstance(lat, float) and isinstance(lon, float):
+                return (lat, lon)
+
+    @property
+    def notes(self):
+        notes: list[str] = []
+        if self.fullUser:
+            notes.append(_trim(self.fullUser.about))
+            notes.append(_trim(self.fullUser.note))
+            if self.fullUser.bot_info:
+                notes.append(_trim(self.fullUser.bot_info.description))
+            if self.fullUser.business_intro:
+                notes.append(_trim(self.fullUser.business_intro.description))
+        arr: list[str] = []
+        for n in notes:
+            if n is not None and n not in arr:
+                arr.append(n)
+        return tuple(arr)
 
 def uq(*args: int | str):
     return sorted(set([
@@ -121,6 +207,27 @@ class MyClient(TelegramClient):
         if size > 1:
             logger.warning(f"{phone_or_id} has {size} users")
         return users[0]
+
+    @classmethod
+    async def find_users(
+        cls,
+        *phone_or_id: str | int,
+        with_avatar: bool = False
+    ):
+        users: list[FullUser] = []
+        client = cls.get()
+        async with client:
+            async for u in client.get_users(*phone_or_id):
+                avatar = None
+                if with_avatar:
+                    avatar = await client.get_avatar(u)
+                user = await client.get_full_user(u)
+                users.append(FullUser(
+                    user=u,
+                    fullUser=user,
+                    avatar=avatar
+                ))
+        return tuple(users)
 
     async def get_users(self, *phone_or_id: str | int):
         phone_or_id = uq(*map(parse_phone_or_id, phone_or_id))
