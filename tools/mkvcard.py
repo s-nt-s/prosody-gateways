@@ -105,7 +105,7 @@ def get_users():
         tlg = TLF_TLG.get(phone)
         if not phone:
             continue
-        if not tlg and not avatar:
+        if len((name or "").split()) < 3:
             continue
         xmpp = set({k, })
         if tlg:

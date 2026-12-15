@@ -5,7 +5,7 @@ local base64 = require "prosody.util.encodings".base64
 local hashes = require "prosody.util.hashes"
 
 local avatar_path = module:get_option_path("avatar_path", "/var/lib/prosody/avatar")
-local gateway_hosts = module:get_option_array("avatar_gateway_hosts", {})
+local gateway_hosts = module:get_option_array("gateway_hosts", {})
 local gateway_host_set = {}
 for _, host in ipairs(gateway_hosts) do
     gateway_host_set[host:lower()] = true

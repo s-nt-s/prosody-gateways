@@ -70,10 +70,10 @@ VirtualHost "{{XMPP_DOMAIN}}"
   };
   modules_enabled = {
     "privilege", "pep", "bookmarks", "carbons", "offline", "mam",
-    "roster_aliases", "bookmark_defaults", "avatar"
-    -- , "participant_aliases", "direct_aliases",
+    "roster_aliases", "bookmark_defaults", "avatar", "participant_aliases"
+    -- , "direct_aliases",
   }
-  avatar_gateway_hosts = {
+  gateway_hosts = {
     "{{TELEGRAM_COMPONENT_JID}}",
     "{{WHATSAPP_COMPONENT_JID}}",
     "{{STEAM_COMPONENT_JID}}",
