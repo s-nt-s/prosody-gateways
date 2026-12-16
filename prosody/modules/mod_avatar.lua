@@ -3,6 +3,7 @@ local st = require "prosody.util.stanza"
 local jid = require "prosody.util.jid"
 local base64 = require "prosody.util.encodings".base64
 local hashes = require "prosody.util.hashes"
+local roster_manager = require "prosody.core.rostermanager"
 
 local avatar_path = module:get_option_path("avatar_path", "/var/lib/prosody/avatar")
 local gateway_hosts = module:get_option_array("gateway_hosts", {})
@@ -175,6 +176,36 @@ local function send_avatar_metadata_notification(user_jid, recipient, avatar, or
         user_jid, recipient, avatar.id)
 end
 
+local function refresh_roster_avatar_metadata(event)
+    local session = event.origin
+    if not session or session.type ~= "c2s" or not session.username or not session.host
+        or not session.full_jid then
+        return
+    end
+
+    local roster = roster_manager.load_roster(session.username, session.host)
+    if not roster then
+        return
+    end
+
+    for contact_jid, item in pairs(roster) do
+        if type(contact_jid) == "string" and type(item) == "table" then
+            local _, contact_host = jid.split(contact_jid)
+            if contact_host and gateway_host_set[contact_host:lower()] then
+                local custom = static_avatar("custom", contact_jid)
+                if custom then
+                    send_avatar_metadata_notification(
+                        jid.bare(contact_jid),
+                        session.full_jid,
+                        custom,
+                        session
+                    )
+                end
+            end
+        end
+    end
+end
+
 local function rewrite_avatar_notification(event)
     local stanza = event.stanza
     local sender = stanza.attr.from
@@ -312,3 +343,4 @@ module:hook("message/full", rewrite_avatar_notification, 100)
 module:hook("presence/bare", handle_muc_presence, 100)
 module:hook("presence/full", handle_muc_presence, 100)
 module:hook("presence/host", handle_muc_presence, 100)
+module:hook("presence/initial", refresh_roster_avatar_metadata)

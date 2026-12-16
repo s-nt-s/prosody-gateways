@@ -5,6 +5,8 @@ local aliases_file = module:get_option_string(
     "roster_aliases_file",
     "/var/lib/prosody/roster-names.json"
 )
+local nick_namespace = "http://jabber.org/protocol/nick"
+local occupant_aliases = {}
 module:log("info", "participant_aliases loaded on host %s", module.host)
 
 local function load_aliases()
@@ -56,11 +58,30 @@ local function find_alias(aliases, item, stanza)
     return nil, bare_jid
 end
 
+local function set_stanza_nick(stanza, alias)
+    local user_nick = stanza:get_child("nick", nick_namespace)
+    if user_nick then
+        user_nick[1] = alias
+    else
+        stanza:tag("nick", { xmlns = nick_namespace })
+            :text(alias)
+            :up()
+    end
+end
+
+local function split_occupant_jid(occupant_jid)
+    if not occupant_jid then
+        return nil
+    end
+    return occupant_jid:match("^([^/]+)/(.+)$")
+end
+
 local function apply_participant_alias(event)
     local stanza = event.stanza
     if not event.origin or event.origin.type ~= "component" then
         return
     end
+    local room_jid, original_nick = split_occupant_jid(stanza.attr.from)
     local muc_user = stanza:get_child(
         "x", "http://jabber.org/protocol/muc#user"
     )
@@ -75,14 +96,27 @@ local function apply_participant_alias(event)
     if participant_host == module.host then
         return
     end
-    local user_nick = stanza:get_child(
-        "nick", "http://jabber.org/protocol/nick"
-    )
     local alias, bare_jid = find_alias(load_aliases(), item, stanza)
+    local room_occupant_aliases = room_jid and occupant_aliases[room_jid]
+    if stanza.attr.type == "unavailable" and original_nick
+        and room_occupant_aliases and room_occupant_aliases[original_nick] then
+        alias = { name = room_occupant_aliases[original_nick] }
+    end
     if type(alias) ~= "table"
         or alias.name == json.null
         or type(alias.name) ~= "string" then
         return
+    end
+    if room_jid and original_nick then
+        if stanza.attr.type == "unavailable" then
+            if room_occupant_aliases then
+                room_occupant_aliases[original_nick] = nil
+            end
+        else
+            room_occupant_aliases = room_occupant_aliases or {}
+            occupant_aliases[room_jid] = room_occupant_aliases
+            room_occupant_aliases[original_nick] = alias.name
+        end
     end
     if item then
         item.attr.nick = alias.name
@@ -93,16 +127,33 @@ local function apply_participant_alias(event)
     if from_room then
         stanza.attr.from = from_room .. "/" .. alias.name
     end
-    if user_nick then
-        user_nick[1] = alias.name
-    else
-        stanza:tag("nick", { xmlns = "http://jabber.org/protocol/nick" })
-            :text(alias.name)
-            :up()
-    end
+    set_stanza_nick(stanza, alias.name)
     module:log("info", "Participant alias applied: %s -> %s", bare_jid or "nil", alias.name)
+end
+
+local function apply_groupchat_alias(event)
+    local stanza = event.stanza
+    if not event.origin or event.origin.type ~= "component"
+        or stanza.attr.type ~= "groupchat" or not stanza.attr.from then
+        return
+    end
+
+    local room_jid, occupant_nick = split_occupant_jid(stanza.attr.from)
+    if not room_jid or not occupant_nick then
+        return
+    end
+    local aliases_for_room = occupant_aliases[room_jid]
+    local alias = aliases_for_room and aliases_for_room[occupant_nick]
+    if not alias then
+        return
+    end
+
+    stanza.attr.from = room_jid .. "/" .. alias
+    set_stanza_nick(stanza, alias)
 end
 
 module:hook("presence/full", apply_participant_alias, 100)
 module:hook("presence/bare", apply_participant_alias, 100)
 module:hook("presence/host", apply_participant_alias, 100)
+module:hook("message/bare", apply_groupchat_alias, 100)
+module:hook("message/full", apply_groupchat_alias, 100)
